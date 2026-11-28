@@ -817,15 +817,30 @@ function bindInsp(v){
     return;
   }
   const form=$('[data-form]',v);
-  const openForm=(pre={})=>{ form.innerHTML=`<div style="margin-top:10px">
+  // [수정] 같은 책 문구를 연달아 담을 때: 책(제목/지은이)은 최근 책으로 미리 채우고, 쪽만 새로 적게 함
+  const splitSrc=src=>{ const parts=String(src||'').split('/').map(x=>x.trim()).filter(Boolean);
+    if(parts.length&&/^(p\.?\s*)?\d+(\s*[-~]\s*\d+)?\s*(p|P|쪽|페이지|면)?$/.test(parts[parts.length-1])) return {book:parts.slice(0,-1).join(' / '), page:parts[parts.length-1]};
+    return {book:parts.join(' / '), page:''}; };
+  const recentBooks=()=>{ const seen=[]; Object.values(S.quotes).sort((a,b)=>b.at-a.at).forEach(q=>{ const b=splitSrc(q.source).book; if(b&&!seen.includes(b)) seen.push(b); }); return seen.slice(0,5); };
+  const openForm=(pre={})=>{ const books=recentBooks(); const ps=splitSrc(pre.source); const book=ps.book||books[0]||'';
+    form.innerHTML=`<div style="margin-top:10px">
     <label class="field"><span>문구</span><textarea data-qtext placeholder="책 속 문구를 옮겨 적어요">${esc(pre.text||'')}</textarea></label>
-    <label class="field"><span>출처 (책 제목 / 지은이 / 쪽)</span><input data-qsrc value="${esc(pre.source||'')}"></label>
+    <div style="display:flex;gap:8px;align-items:flex-end"><label class="field" style="flex:1;margin-bottom:0"><span>책 (제목 / 지은이)</span><input data-qbook value="${esc(book)}" placeholder="예: 불확실성의 시대 / 존 갤브레이스"></label>
+    <label class="field" style="width:84px;margin-bottom:0"><span>쪽</span><input data-qpage value="${esc(ps.page)}" placeholder="24p" inputmode="text"></label></div>
+    ${books.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${books.map(b=>`<button class="chip ${b===book?'on':''}" data-qbk="${esc(b)}">${esc(b.length>18?b.slice(0,18)+'…':b)}</button>`).join('')}<button class="chip" data-qbk="">새 책</button></div>`:''}
     <label class="field"><span>나의 메모 (왜 이 문구가 남았나요?)</span><input data-qmemo></label>
-    <div style="display:flex;gap:8px"><button class="btn block" data-qcancel>취소</button><button class="btn primary block" data-qsave>담기</button></div></div>`;
+    <div style="display:flex;gap:8px"><button class="btn block" data-qcancel>취소</button><button class="btn block" data-qmore>담고 하나 더</button><button class="btn primary block" data-qsave>담기</button></div></div>`;
+    const bk=$('[data-qbook]',form);
+    form.querySelectorAll('[data-qbk]').forEach(c=>c.onclick=()=>{ bk.value=c.dataset.qbk; form.querySelectorAll('[data-qbk]').forEach(x=>x.classList.toggle('on',x===c&&!!c.dataset.qbk)); if(!c.dataset.qbk) bk.focus(); else $('[data-qpage]',form).focus(); });
     $('[data-qcancel]',form).onclick=()=>form.innerHTML='';
-    $('[data-qsave]',form).onclick=()=>{ const text=$('[data-qtext]',form).value.trim(); if(!text) return toast('문구를 입력해 주세요');
-      const q={id:uid(), text, source:$('[data-qsrc]',form).value.trim(), memo:$('[data-qmemo]',form).value.trim(), at:Date.now()};
-      S.quotes[q.id]=q; Store.save('quotes',q); markDay(); render(); toast('문구를 담았어요'); };
+    const save=(more)=>{ const text=$('[data-qtext]',form).value.trim(); if(!text) return toast('문구를 입력해 주세요');
+      const source=[bk.value.trim(), $('[data-qpage]',form).value.trim()].filter(Boolean).join(' / ');
+      const q={id:uid(), text, source, memo:$('[data-qmemo]',form).value.trim(), at:Date.now()};
+      S.quotes[q.id]=q; Store.save('quotes',q); markDay(); render();
+      if(more){ const nb=$('#view [data-addtext]'); if(nb) nb.click(); toast('담았어요. 같은 책의 다음 문구를 적어 주세요'); }
+      else toast('문구를 담았어요'); };
+    $('[data-qsave]',form).onclick=()=>save(false);
+    $('[data-qmore]',form).onclick=()=>save(true);
     $('[data-qtext]',form).focus();
   };
   $('[data-addtext]',v).onclick=()=>openForm();
