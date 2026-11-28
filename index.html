@@ -513,7 +513,7 @@ const DAILY = [
 ];
 const DAY_KEY=Math.floor((Date.now()+9*3600e3)/86400e3);
 /* ============ 상태 & 유틸 ============ */
-const S = { profile:null, writings:{}, quotes:{}, ideas:{}, projects:{}, routineOffset:0, tab:'home', sub:null, seg:{learn:'basic', insp:'idea', write:'mine'}, dailyOffset:0, selectMode:false, selected:new Set(), timers:{}, aiPromise:null, aiImages:false, busy:false };
+const S = { profile:null, writings:{}, quotes:{}, ideas:{}, projects:{}, routineOffset:0, tab:'home', sub:null, seg:{learn:'basic', insp:'idea', write:'mine'}, dailyOffset:0, qBook:null, selectMode:false, selected:new Set(), timers:{}, aiPromise:null, aiImages:false, busy:false };
 const $ = (s,el=document)=>el.querySelector(s);
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = ()=> Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -801,13 +801,35 @@ function inspHTMLBase(){
     <div class="card"><label class="field"><span>소재·영감 메모</span><textarea data-itext placeholder="예: 지하철에서 혼자 울던 할아버지 / '괜찮아'라는 말이 제일 싫었던 날"></textarea></label><button class="btn primary block" data-iadd>소재 담기</button></div>
     ${ids.length?ids.map(i=>`<button class="list-item" data-idea="${esc(i.id)}"><div class="grow"><div class="title">${esc(i.text)}</div><div class="sub">${fmtDate(i.at)}${i.dev?' · 발전 중':' · 아직 발전 전'}${i.writingId?' · 글로 씀':''}</div></div><span class="muted">›</span></button>`).join(''):`<div class="empty"><div class="big">아직 담은 소재가 없어요</div>오늘 스친 장면 하나를 적어 보세요.</div>`}`;
   }
-  const qs=Object.values(S.quotes).sort((a,b)=>b.at-a.at);
-  return `${head}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><p class="muted small" style="margin:8px 0">책에서 마음에 남은 문구를 사진이나 직접 작성으로 모으고, 소재로 발전시키거나 필사·변주하거나 여러 문구를 엮어 글감으로 만들어요.</p>${qs.length?`<button class="btn sm ${S.selectMode?'dark':''}" data-sel style="flex:0 0 auto">${S.selectMode?'선택 끝':'글감 엮기'}</button>`:''}</div>
+  // [수정] 책 문구를 책별로 묶어 보여 줌: 책 목록 → 책을 누르면 그 책 문구만
+  const books=quoteBooks(); const cur=S.qBook!=null?books.find(b=>b.key===S.qBook):null; if(S.qBook!=null&&!cur) S.qBook=null;
+  const qs=cur?cur.quotes:Object.values(S.quotes).sort((a,b)=>b.at-a.at);
+  const flat=!!cur||S.selectMode;
+  const qcard=q=>`<div class="qcard ${S.selected.has(q.id)?'sel':''}" data-q="${esc(q.id)}">${S.selectMode?'<div class="check">✓</div>':''}<div class="text">${esc(q.text)}</div>${cur?(quoteSplitSrc(q.source).page?`<div class="src">— ${esc(quoteSplitSrc(q.source).page)}</div>`:''):(q.source?`<div class="src">— ${esc(q.source)}</div>`:'')}${q.memo?`<div class="memo">${esc(q.memo)}</div>`:''}
+    ${S.selectMode?'':`<div class="acts"><button class="btn sm" data-qdev="${esc(q.id)}">소재로 발전</button><button class="btn sm" data-qwrite="${esc(q.id)}">이 문구로 쓰기</button><button class="btn sm" data-copy="${esc(q.id)}">필사</button><button class="btn sm" data-vary="${esc(q.id)}">변주</button><button class="btn sm ghost" data-delq="${esc(q.id)}">삭제</button></div>`}</div>`;
+  const bookHead=cur?`<button class="btn sm ghost" data-qback style="margin:10px 0 0;padding:0;border:0;background:none;color:var(--muted)">‹ 책 목록</button>
+    <div style="font-family:var(--serif);font-size:24px;font-weight:700;color:var(--ink);line-height:1.35;margin:6px 0 2px">${esc(cur.title)}</div><div class="small muted">${cur.author?esc(cur.author)+' · ':''}문구 ${cur.quotes.length}개</div>`:'';
+  const list=!qs.length?`<div class="empty"><div class="big">아직 모은 문구가 없어요</div>오늘 읽은 책에서 한 문장만 담아 보세요.</div>`
+    :flat?qs.map(qcard).join('')
+    :books.map(b=>`<button class="list-item" data-qopen="${esc(b.key)}"><div class="grow"><div class="title" style="font-family:var(--serif)">${esc(b.title)}</div><div class="sub">${b.author?esc(b.author)+' · ':''}문구 ${b.quotes.length}개 · ${fmtDate(b.last)}</div></div><span class="muted">›</span></button>`).join('');
+  return `${head}${bookHead}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><p class="muted small" style="margin:8px 0">${cur?'쪽 순서로 모아 보여요.':'책에서 마음에 남은 문구를 사진이나 직접 작성으로 모으고, 소재로 발전시키거나 필사·변주하거나 여러 문구를 엮어 글감으로 만들어요.'}</p>${qs.length?`<button class="btn sm ${S.selectMode?'dark':''}" data-sel style="flex:0 0 auto">${S.selectMode?'선택 끝':'글감 엮기'}</button>`:''}</div>
   ${S.selectMode?`<div class="note">엮을 문구를 1~5개 골라 주세요. (${S.selected.size}개 선택됨)</div>`:''}
-  <div class="card"><div style="display:flex;gap:8px"><button class="btn block" data-addtext>직접 작성</button><button class="btn block" data-addphoto>사진으로</button></div><input type="file" accept="image/*" data-file hidden><div data-form></div></div>
-  ${qs.length?qs.map(q=>`<div class="qcard ${S.selected.has(q.id)?'sel':''}" data-q="${esc(q.id)}">${S.selectMode?'<div class="check">✓</div>':''}<div class="text">${esc(q.text)}</div>${q.source?`<div class="src">— ${esc(q.source)}</div>`:''}${q.memo?`<div class="memo">${esc(q.memo)}</div>`:''}
-    ${S.selectMode?'':`<div class="acts"><button class="btn sm" data-qdev="${esc(q.id)}">소재로 발전</button><button class="btn sm" data-qwrite="${esc(q.id)}">이 문구로 쓰기</button><button class="btn sm" data-copy="${esc(q.id)}">필사</button><button class="btn sm" data-vary="${esc(q.id)}">변주</button><button class="btn sm ghost" data-delq="${esc(q.id)}">삭제</button></div>`}</div>`).join(''):`<div class="empty"><div class="big">아직 모은 문구가 없어요</div>오늘 읽은 책에서 한 문장만 담아 보세요.</div>`}`;
+  <div class="card"><div style="display:flex;gap:8px"><button class="btn block" data-addtext>${cur?'이 책에 문구 담기':'직접 작성'}</button><button class="btn block" data-addphoto>사진으로</button></div><input type="file" accept="image/*" data-file hidden><div data-form></div></div>
+  ${list}`;
 }
+/* [추가] 책 문구 묶기: 출처 "제목 / 지은이 / 쪽"을 나누고 제목별로 모음 */
+function quoteSplitSrc(src){ const parts=String(src||'').split('/').map(x=>x.trim()).filter(Boolean);
+  if(parts.length&&/^(p\.?\s*)?\d+(\s*[-~]\s*\d+)?\s*(p|P|쪽|페이지|면)?$/.test(parts[parts.length-1])) return {book:parts.slice(0,-1).join(' / '), page:parts[parts.length-1]};
+  return {book:parts.join(' / '), page:''}; }
+function quoteBooks(){ const m=new Map();
+  Object.values(S.quotes).forEach(q=>{ const bk=quoteSplitSrc(q.source).book; const parts=bk.split(' / ').filter(Boolean);
+    const title=(parts[0]||'').replace(/\s+/g,' ').trim(); const key=title.replace(/\s+/g,'');
+    let b=m.get(key); if(!b){ b={key, title:title||'책 정보 없음', author:'', book:'', quotes:[], last:0}; m.set(key,b); }
+    if(parts.length>b.book.split(' / ').filter(Boolean).length){ b.book=parts.join(' / '); b.author=parts.slice(1).join(' / '); }
+    if(!b.book) b.book=title; b.quotes.push(q); b.last=Math.max(b.last,q.at||0); });
+  const pg=q=>{ const n=parseInt((quoteSplitSrc(q.source).page.match(/\d+/)||[])[0]); return isNaN(n)?1e9:n; };
+  const out=[...m.values()]; out.forEach(b=>b.quotes.sort((a,c)=>pg(a)-pg(c)||a.at-c.at));
+  return out.sort((a,c)=>(a.key==='')-(c.key==='')||c.last-a.last); }
 function addIdea(text, ref){ const i={id:uid(), text, ref:ref||null, at:Date.now(), dev:null, answers:{}}; S.ideas[i.id]=i; Store.save('ideas',i); markDay(); return i; }
 function bindInsp(v){
   v.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{ S.seg.insp=b.dataset.seg; render(); });
@@ -818,11 +840,9 @@ function bindInsp(v){
   }
   const form=$('[data-form]',v);
   // [수정] 같은 책 문구를 연달아 담을 때: 책(제목/지은이)은 최근 책으로 미리 채우고, 쪽만 새로 적게 함
-  const splitSrc=src=>{ const parts=String(src||'').split('/').map(x=>x.trim()).filter(Boolean);
-    if(parts.length&&/^(p\.?\s*)?\d+(\s*[-~]\s*\d+)?\s*(p|P|쪽|페이지|면)?$/.test(parts[parts.length-1])) return {book:parts.slice(0,-1).join(' / '), page:parts[parts.length-1]};
-    return {book:parts.join(' / '), page:''}; };
-  const recentBooks=()=>{ const seen=[]; Object.values(S.quotes).sort((a,b)=>b.at-a.at).forEach(q=>{ const b=splitSrc(q.source).book; if(b&&!seen.includes(b)) seen.push(b); }); return seen.slice(0,5); };
-  const openForm=(pre={})=>{ const books=recentBooks(); const ps=splitSrc(pre.source); const book=ps.book||books[0]||'';
+  const recentBooks=()=>quoteBooks().filter(b=>b.key).map(b=>b.book).slice(0,5);
+  const openForm=(pre={})=>{ const books=recentBooks(); const ps=quoteSplitSrc(pre.source); const cb=S.qBook?quoteBooks().find(b=>b.key===S.qBook):null;
+    const book=ps.book||(cb?cb.book:'')||books[0]||'';
     form.innerHTML=`<div style="margin-top:10px">
     <label class="field"><span>문구</span><textarea data-qtext placeholder="책 속 문구를 옮겨 적어요">${esc(pre.text||'')}</textarea></label>
     <div style="display:flex;gap:8px;align-items:flex-end"><label class="field" style="flex:1;margin-bottom:0"><span>책 (제목 / 지은이)</span><input data-qbook value="${esc(book)}" placeholder="예: 불확실성의 시대 / 존 갤브레이스"></label>
@@ -836,7 +856,8 @@ function bindInsp(v){
     const save=(more)=>{ const text=$('[data-qtext]',form).value.trim(); if(!text) return toast('문구를 입력해 주세요');
       const source=[bk.value.trim(), $('[data-qpage]',form).value.trim()].filter(Boolean).join(' / ');
       const q={id:uid(), text, source, memo:$('[data-qmemo]',form).value.trim(), at:Date.now()};
-      S.quotes[q.id]=q; Store.save('quotes',q); markDay(); render();
+      S.quotes[q.id]=q; Store.save('quotes',q); markDay();
+      { const t=(quoteSplitSrc(source).book.split(' / ')[0]||'').replace(/\s+/g,''); S.qBook=t; S.selectMode=false; } render(); window.scrollTo(0,0);
       if(more){ const nb=$('#view [data-addtext]'); if(nb) nb.click(); toast('담았어요. 같은 책의 다음 문구를 적어 주세요'); }
       else toast('문구를 담았어요'); };
     $('[data-qsave]',form).onclick=()=>save(false);
@@ -857,6 +878,8 @@ JSON으로만 답하세요: {"text":"옮겨 적은 문구","source":""}`,{images
     }catch(e){ form.innerHTML=`${aiNoteHTML(e)}`; } };
   v.querySelectorAll('[data-delq]').forEach(b=>b.onclick=()=>confirmSheet('이 문구를 삭제할까요?','삭제',()=>{ delete S.quotes[b.dataset.delq]; Store.del('quotes',b.dataset.delq); render(); }));
   v.querySelectorAll('[data-qdev]').forEach(b=>b.onclick=()=>{ const q=S.quotes[b.dataset.qdev]; const i=addIdea(q.memo?`${q.memo}`:'책에서 만난 문구에서 출발한 소재', {text:q.text, source:q.source}); go('insp',i.id,'idea'); });
+  v.querySelectorAll('[data-qopen]').forEach(b=>b.onclick=()=>{ S.qBook=b.dataset.qopen; render(); window.scrollTo(0,0); });
+  { const qb=$('[data-qback]',v); if(qb) qb.onclick=()=>{ S.qBook=null; S.selectMode=false; S.selected.clear(); render(); window.scrollTo(0,0); }; }
   const sel=$('[data-sel]',v); if(sel) sel.onclick=()=>{ S.selectMode=!S.selectMode; S.selected.clear(); render(); };
   v.querySelectorAll('[data-q]').forEach(card=>card.onclick=e=>{ if(!S.selectMode||e.target.closest('button')) return; const id=card.dataset.q;
     if(S.selected.has(id)) S.selected.delete(id); else { if(S.selected.size>=5) return toast('최대 5개까지 고를 수 있어요'); S.selected.add(id); } render(); });
